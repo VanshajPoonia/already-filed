@@ -45,7 +45,6 @@ a { color: var(--link); }
 
 .kicker { margin: 0; font: 700 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
 h1 { margin: 12px 0; font: 600 clamp(27px, 5.6vw, 40px)/1.12 var(--serif); letter-spacing: -.015em; }
-h1 em { font-style: italic; }
 h2 { margin: 8px 0 6px; font: 600 24px/1.2 var(--serif); }
 .lede { margin: 0; color: var(--muted); font-size: 17px; }
 .promise { margin: 14px 0 0; font-weight: 600; }
@@ -80,7 +79,7 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .pairs { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 12px; }
 .pair { border: 1px solid var(--line); border-left: 4px solid var(--likely); border-radius: 12px; padding: 12px; }
 .pair.maybe { border-left-color: var(--maybe); }
-.issue { display: block; text-decoration: none; color: var(--ink); }
+.issue { display: block; min-width: 0; overflow-wrap: anywhere; text-decoration: none; color: var(--ink); }
 .issue .num { font: 600 14px var(--mono); color: var(--muted); }
 .issue .title { font-weight: 600; }
 .issue .meta { display: block; font-size: 12.5px; color: var(--muted); }
@@ -116,6 +115,9 @@ progress { width: 100%; height: 6px; margin-top: 12px; accent-color: var(--accen
 .sweep-controls { display: grid; gap: 10px; margin-top: 14px; }
 .check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; cursor: pointer; }
 .requests { margin: 8px 0 0; padding: 12px; overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
+.pairs, .clusters, .matches, .members { grid-template-columns: minmax(0, 1fr); }
+.steps { padding-left: 20px; }
+.snippet { padding: 12px; overflow-x: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; font: 12.5px/1.5 var(--mono); }
 .sent { margin: 10px 0 0; padding-left: 20px; }
 .sent .failed { color: var(--maybe); }
 

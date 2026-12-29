@@ -2,7 +2,7 @@
 // template, keyword search, ranking, how the test questions are built, PR links, the backlog
 // sweep's requests and the Action's comment.
 import assert from 'node:assert/strict';
-import { rmSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { issueText, templateLines } from '../src/text.js';
 import { BM25, tokens } from '../src/bm25.js';
 import { Matcher, candidates } from '../src/match.js';
@@ -11,6 +11,7 @@ import { groups, questions, embedCached } from '../scripts/data.mjs';
 import { score, rankOfRight } from '../scripts/measure.mjs';
 import { linkedIssues, dupLinks, sameIssue, prText, prTemplate, isBot } from '../src/prs.js';
 import { clusters, closeRequests, send } from '../src/sweep.js';
+import { LIKELY } from '../src/threshold.js';
 import { itemOf, commentBody, MARKER } from '../action/check.mjs';
 
 let passed = 0;
@@ -191,6 +192,26 @@ t('Action: one quiet comment, or none', () => {
   const odd = commentBody({ kind: 'issue', matches: [{ n: 9, title: 'Bump `@types/node` ![x](https://img/a.png)', label: 'open' }], fixes: [] });
   assert.ok(odd.includes("- #9 `Bump '@types/node' ![x](https://img/a.png)` (open)"));
   assert.ok(!/close[sd]? #|fix(es)? #/i.test(c)); // never a keyword that would make GitHub link or close anything
+});
+
+t('the example on the page is true: #19044 finds #18861 first, and keywords alone do not', () => {
+  const file = (ext) => readFileSync(new URL(`../data/snapshots/ollama__ollama.${ext}`, import.meta.url));
+  const meta = JSON.parse(file('json'));
+  const q = file('bin');
+  const row = (r) => {
+    const v = Float32Array.from({ length: meta.dims }, (_, x) => q.readInt8(r * meta.dims + x));
+    const n = Math.hypot(...v);
+    return v.map((x) => x / n);
+  };
+  const at = meta.issues.findIndex((x) => x.n === 19044);
+  const body = meta.issues.map((_, k) => row(2 * k));
+  const title = meta.issues.map((_, k) => row(2 * k + 1));
+  const earlier = Array.from({ length: at }, (_, j) => j);
+  const best = (weights) => new Matcher(body, title, meta.texts, weights).top(at, earlier, 3).map(([j, s]) => [meta.issues[j].n, s]);
+  assert.equal(at, 2655); // "2,655 earlier issues"
+  assert.equal(best()[0][0], 18861);
+  assert.ok(best()[0][1] >= LIKELY);
+  assert.ok(!best({ body: 0, title: 0, keywords: 1 }).some(([n]) => n === 18861));
 });
 
 t('embedding progress survives a killed run', async () => {

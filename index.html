@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>IssueTwin: Duplicate GitHub Issue Finder</title>
-  <meta name="description" content="Finds the open GitHub issues and pull requests that duplicate an earlier one, and the issue you are about to file twice. An open model reads every issue in your browser.">
+  <meta name="description" content="Find the GitHub issues that were already filed. IssueTwin reads a repo's open issues and pull requests in your browser and shows the repeats.">
   <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#121417" media="(prefers-color-scheme: dark)">
   <link rel="manifest" href="manifest.webmanifest">
@@ -16,10 +16,10 @@
   <main>
     <header>
       <p class="kicker">IssueTwin</p>
-      <h1>“Duplicate of #…”, without remembering <em>thousands</em> of issues.</h1>
-      <p class="lede">Point it at a GitHub repo. An open model running in this tab reads every open issue (and the ones closed this month) and lists the open ones that say the same thing as an earlier one, with the comment ready to paste. Maintainers close duplicates in a click; reporters check before they file.</p>
-      <p class="lede">It does the same for pull requests: which open PRs fix an issue another PR already fixes, and which repeat an earlier PR.</p>
-      <p class="promise"><span aria-hidden="true">🦥</span> No server, no sign-up, no API key. GitHub sends the issues to your browser; the model never leaves it.</p>
+      <h1>Find the GitHub issues that were already filed.</h1>
+      <p class="lede">Type a repo. IssueTwin reads its open issues and shows the ones that repeat an earlier one. It does the same for pull requests.</p>
+      <p class="lede">GitHub checks a new issue while you write it. IssueTwin checks the ones that are already open.</p>
+      <p class="promise">Free and open source. It runs in your browser with no sign up and no key.</p>
     </header>
 
     <section class="card input" aria-label="Repository">
@@ -58,7 +58,7 @@
       <div class="card">
         <p class="kicker">Open issues that were probably filed before</p>
         <h2><span id="likely-count">0</span> of <span id="open-count">0</span> open issues</h2>
-        <p class="small">Each one next to the earlier issues it most resembles, closest first. It suggests; you decide. Tested on two big repos it was never tuned on: the issue maintainers chose was among its top three for 65% of zed's duplicates and 58% of neovim's, and most of its other confident suggestions turned out to be duplicates nobody had linked.</p>
+        <p class="small">Each one next to the earlier issues it most resembles, closest first. It suggests; you decide. Tested on two big repos it was never tuned on: the issue maintainers chose was among its top three for 65% of zed's duplicates and 58% of neovim's. Some suggestions are only related. I read 30 on zed that no maintainer had linked. 21 were the same problem and 9 were related.</p>
         <ol id="likely" class="pairs"></ol>
         <details id="maybe-wrap" class="maybe-wrap">
           <summary><span id="maybe-count">0</span> more that might be (less sure)</summary>
@@ -69,7 +69,7 @@
       <div class="card" id="sweep">
         <p class="kicker">Backlog sweep</p>
         <h2><span id="sweep-count">0</span> groups of open duplicates</h2>
-        <p class="small">The likely duplicates above, grouped. Each group starts with the issue the others look like. Tick the ones to close as duplicates of it. Nothing changes on GitHub until you turn off the dry run and confirm.</p>
+        <p class="small">The likely duplicates above, grouped. Each group starts with the issue the others look like. Tick the ones to close as duplicates of it. Read both issues before you tick one. Nothing changes on GitHub until you turn off the dry run and confirm.</p>
         <ol id="clusters" class="clusters"></ol>
         <div class="sweep-controls">
           <label class="check"><input type="checkbox" id="dry" checked> Dry run: show what would be sent, send nothing</label>
@@ -108,6 +108,21 @@
       </div>
     </section>
 
+    <section class="card" id="example" aria-labelledby="example-title">
+      <p class="kicker">One real example</p>
+      <h2 id="example-title">Found first among 2,655 earlier issues</h2>
+      <ol class="pairs"><li class="pair likely">
+        <a class="issue new" href="https://github.com/ollama/ollama/issues/19044" target="_blank" rel="noopener">
+          <span class="num">#19044</span> <span class="title">gemma4 with think:false returns an empty message after a tool result</span>
+          <span class="meta">ollama/ollama · filed 16 October 2026</span></a>
+        <p class="looks">looks like</p>
+        <ol class="matches"><li><a class="issue" href="https://github.com/ollama/ollama/issues/18861" target="_blank" rel="noopener">
+          <span class="num">#18861</span> <span class="title">gemma4 with `think: false`: empty reply after a tool response, because nothing closes the empty thought</span>
+          <span class="meta">ollama/ollama · filed 8 October 2026</span></a></li></ol>
+      </li></ol>
+      <p class="small">The ollama team closed #19044 as a duplicate of #18861 on the day it was filed. IssueTwin puts #18861 first. Keyword search does not have it in its first three. This is one good case, from the repo the tool was tuned on. The table below shows how often it works on repos it was not tuned on.</p>
+    </section>
+
     <section class="card bench" id="benchmark" aria-labelledby="bench-title">
       <p class="kicker">Benchmark</p>
       <h2 id="bench-title">How often the right one is in the top three</h2>
@@ -130,6 +145,37 @@
       </table></div>
       <p class="small">On PRs the model is only a little ahead of keywords: 84% against 80% is 3 PRs out of 83. The “fixes #N” links do most of the work. They find every PR in the second row by themselves, and 47% of the first.</p>
       <p class="small">Keyword search is BM25, roughly what GitHub's search box does. The duplicates are the ones maintainers marked: “Duplicate of #…”, GitHub's close-as-duplicate, or for PRs a comment that says duplicate or superseded. To rerun it: <code>npm install</code>, then <code>npm test</code>. <a href="https://github.com/VanshajPoonia/already-filed#how-well-it-works">Full tables and method</a>.</p>
+    </section>
+
+    <section class="card" id="action" aria-labelledby="action-title">
+      <p class="kicker">GitHub Action</p>
+      <h2 id="action-title">Put it on your repo</h2>
+      <ol class="steps">
+        <li>Save this as <code>.github/workflows/issuetwin.yml</code>.
+<pre class="snippet"># .github/workflows/issuetwin.yml
+name: IssueTwin
+on:
+  issues:
+    types: [opened, reopened]
+  schedule:
+    - cron: '17 5 * * *'      # once a day: reads the backlog and checks new pull requests
+  workflow_dispatch:          # run it once by hand after you add it
+permissions:
+  issues: write
+  pull-requests: write
+concurrency:
+  group: issuetwin-${{ github.event.issue.number || github.event.pull_request.number || 'daily' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: VanshajPoonia/already-filed@v1
+        with:
+          dry-run: 'true'     # prints the comment in the log. Change to 'false' to post it</pre></li>
+        <li>Open the Actions tab and run IssueTwin once by hand.</li>
+        <li>Read the log. When you like what it says, change <code>dry-run</code> to <code>'false'</code>.</li>
+      </ol>
+      <p class="small">It leaves one comment and never closes anything. <a href="https://github.com/marketplace/actions/issuetwin-duplicate-finder">See it on the Marketplace</a>.</p>
     </section>
 
     <footer>

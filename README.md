@@ -14,7 +14,7 @@ It also does three more things:
 
 **Live:** https://vanshajpoonia.github.io/already-filed/ (free, and stays free)
 
-<img src="docs/results.png" alt="IssueTwin on a snapshot of ollama/ollama: open issues next to the earlier issues they resemble, with a button to copy Duplicate of" width="640">
+<img src="docs/results.png" alt="One real example on the IssueTwin page: ollama issue #19044 next to #18861, the earlier issue it repeats" width="640">
 
 ## Why
 
