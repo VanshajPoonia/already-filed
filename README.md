@@ -10,7 +10,7 @@ It also does three more things:
 
 - **Duplicate PRs.** Which open PRs fix an issue another PR already fixes (“#123 is already being fixed in PR #456”), and which repeat an earlier PR. [More](#duplicate-pull-requests)
 - **Backlog sweep.** Groups the open duplicates, and closes the ones you tick with GitHub's own close-as-duplicate. Dry run by default. [More](#backlog-sweep)
-- **A GitHub Action.** Leaves one quiet comment on a new issue or PR that looks like an earlier one. It edits that comment on reruns and never closes anything. [More](#github-action)
+- **A GitHub Action.** Leaves one quiet comment on a new issue or PR that looks like an earlier one. Issues are checked as they arrive and pull requests once a day. It edits that comment on reruns and never closes anything. [More](#github-action)
 
 **Live:** https://vanshajpoonia.github.io/already-filed/ (free, and stays free)
 
@@ -157,21 +157,28 @@ name: IssueTwin
 on:
   issues:
     types: [opened, reopened]
-  pull_request_target:          # so PRs from forks can get a comment; the PR's code is never checked out
-    types: [opened, reopened]
+  schedule:
+    - cron: '17 5 * * *'      # once a day: reads the backlog and checks new pull requests
+  workflow_dispatch:          # run it once by hand after you add it
 permissions:
   issues: write
   pull-requests: write
+concurrency:
+  group: issuetwin-${{ github.event.issue.number || github.event.pull_request.number || 'daily' }}
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: VanshajPoonia/already-filed@v1
         with:
-          threshold: ''       # issues: 0 to 1, empty for the benchmarked default (0.907)
-          pr-threshold: ''    # PRs: the same, default 1.069
-          dry-run: 'false'    # 'true' only prints the comment in the log
+          dry-run: 'true'     # prints the comment in the log. Change to 'false' to post it
 ```
+
+A new issue gets its comment right away. New pull requests are checked once a day, so their comment can come up to a day later. After you add the file, open the Actions tab and run IssueTwin once by hand. That run saves the model and the backlog. Until then every new issue makes the Action read everything again.
+
+GitHub lets only scheduled and manual runs save this cache. It also blocks `pull_request_target` in public repos, which this README used before December 2026. To get the comment on a pull request at once you can still add `pull_request_target`. In a public repo you must also allow that event for this file under Settings, Actions, Policies. The Action never checks out the code of a pull request.
+
+At the normal line it is quiet on purpose. On zed it named the right issue for 12% of the duplicates and commented on 4% of the other issues.
 
 | Input | Default | What it does |
 |---|---|---|
@@ -180,7 +187,13 @@ jobs:
 | `pr-threshold` | 1.069 | The same for PRs. On PRs text alone rarely passes it, so comments come mostly from links. 0.889 catches about 60% of repeats and flags about one other PR in five, about half of them repeats nobody called out ([measured](#duplicate-pull-requests-measured)) |
 | `dry-run` | `false` | Print the comment instead of posting it |
 
-Outputs: `comment` (posted, edited, unchanged, none, would-post or would-edit) and `matches` (the numbers mentioned). `node tests/action.mjs` runs it against fixtures, real zed issues and meshery PRs, with the real model and a fake GitHub that records every write.
+Outputs: `comment` (posted, edited, unchanged, none, would-post or would-edit) and `matches` (the numbers mentioned). On a daily run `comment` has one answer for each pull request it checked. `node tests/action.mjs` runs it against fixtures, real zed issues and meshery PRs, with the real model and a fake GitHub that records every write.
+
+## Other tools
+
+- GitHub itself [shows likely duplicates](https://blog.github.com/changelog/2026-06-18-duplicate-detection-and-issue-fields-mcp-support-for-github-issues/) while you write a new issue.
+- [Dupe Radar](https://github.com/marketplace/actions/dupe-radar) is a similar Action.
+- [Jinx](https://arxiv.org/abs/2612.07624) is for pull requests. It also compares the changed files.
 
 ## Limits
 
@@ -190,6 +203,9 @@ Outputs: `comment` (posted, edited, unchanged, none, would-post or would-edit) a
 - English-centred: EmbeddingGemma is multilingual, but the thresholds were chosen on English issues.
 - PR links without a token come from the PR text only. Links made in the sidebar need a token, because GitHub only gives them through GraphQL.
 - The PR numbers come from one repo, meshery/meshery, and its duplicate labels come from what maintainers wrote in comments. The gap over keyword search is small on PRs.
+- The Action's schedule stops after 60 days without activity in a public repo. GitHub does that to every schedule.
+- Maintainers had changed some titles before the test data was saved. zed #58197 is one. That makes the test a little easier for both methods.
+- The first result of the ollama demo, #17438 and #17437, is related and not a duplicate.
 
 ## Run it
 
@@ -224,7 +240,7 @@ src/sweep.js         the backlog sweep: groups, and GitHub's close-as-duplicate 
 src/model.js         EmbeddingGemma in the browser (WebGPU, or WASM)
 src/app.js           UI
 action.yml           the GitHub Action
-action/check.mjs     what it does for one new issue or PR
+action/check.mjs     what it does for one new issue or PR, and on the daily run
 action/run.mjs       its entry point: event, model, cache
 action/vectors.mjs   vectors kept between runs
 scripts/fetch.mjs    freezes a repo's issues and duplicate links into data/repos
