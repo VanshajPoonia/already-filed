@@ -1,0 +1,18 @@
+# IssueTwin on its own repo. It only prints what it would say, and nothing starts by the clock.
+name: IssueTwin
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+permissions:
+  issues: write
+  pull-requests: write
+concurrency:
+  group: issuetwin-${{ github.event.issue.number || 'daily' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: VanshajPoonia/already-filed@main
+        with:
+          dry-run: 'true'
