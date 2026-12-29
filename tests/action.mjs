@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import * as tf from '@huggingface/transformers';
 import { embedder } from '../src/embed.js';
 import { LIKELY, PR_LIKELY, PR_MAYBE } from '../src/threshold.js';
-import { check, MARKER, CLEARED } from '../action/check.mjs';
+import { check, daily, MARKER, CLEARED } from '../action/check.mjs';
 import { vectorCache } from '../action/vectors.mjs';
 
 const fx = (f) => JSON.parse(readFileSync(new URL(`./fixtures/action/${f}`, import.meta.url)));
@@ -36,7 +36,7 @@ function fakeGitHub(repo, { issues = [], pulls = [] } = {}) {
       const list = comments.get(+m[1]) ?? [];
       if (method === 'GET') return reply(list);
       if (method === 'POST') {
-        const c = { id: nextId++, body: JSON.parse(init.body).body };
+        const c = { id: nextId++, body: JSON.parse(init.body).body, user: { login: 'github-actions[bot]', type: 'Bot' } };
         comments.set(+m[1], [...list, c]);
         return reply(c, 201);
       }
@@ -149,6 +149,42 @@ await t('it never closes, labels or edits anything but its own comment', async (
   await run({ repo: MESHERY, event: sameIssueEvent, prThreshold: 0.5 });
   assert.ok(gh.writes.length && gh.writes.every((w) => /^(POST \/repos\/[^/]+\/[^/]+\/issues\/\d+\/comments|PATCH \/repos\/[^/]+\/[^/]+\/issues\/comments\/\d+)$/.test(w)), gh.writes.join(', '));
   assert.equal(gh.comments.get(23386).length, 1);
+});
+
+await t('a stranger who types the marker neither gets edited nor silences the Action', async () => {
+  const gh = fakeGitHub(MESHERY, { pulls });
+  gh.comments.set(23386, [{ id: 1, body: `${MARKER}\nhello`, user: { login: 'x', type: 'User' }, author_association: 'NONE' }]);
+  assert.equal((await run({ repo: MESHERY, event: sameIssueEvent })).action, 'posted');
+  assert.equal(gh.comments.get(23386)[0].body, `${MARKER}\nhello`);
+});
+
+await t('the daily run reads everything, comments on new PRs once, and leaves little for the next issue to read', async () => {
+  const fresh = [...pulls, { ...sameIssueEvent.pull_request, created_at: days(1), updated_at: days(1) }];
+  const gh = fakeGitHub(MESHERY, { issues, pulls: fresh });
+  const files = ['d-issues', 'd-prs'].map((f) => join(dir, f));
+  const day = () => {
+    const [issue, pr] = files.map((f) => vectorCache(raw, f, 'test'));
+    return daily({ repo: MESHERY, token: 't', threshold: LIKELY, prThreshold: PR_LIKELY, embed: { issue: issue.embed, pr: pr.embed }, save: () => { issue.save(); pr.save(); } });
+  };
+  assert.deepEqual((await day()).map((r) => [r.n, r.action]), [[23386, 'posted']]);
+  assert.deepEqual((await day()).map((r) => r.action), ['unchanged']);
+  assert.deepEqual(gh.writes, ['POST /repos/meshery/meshery/issues/23386/comments']);
+  const warm = vectorCache(raw, files[0], 'test');
+  await run({ repo: MESHERY, event: dupEvent, embed: warm.embed, dryRun: true });
+  assert.ok(warm.stats.embedded <= 10, `${warm.stats.embedded} of ${2 * issues.length + 2} embedded`); // its body and title, plus a few when the template shifts
+});
+
+await t('one PR that GitHub refuses does not stop the daily run, all of them does', async () => {
+  const extra = { ...repeatEvent.pull_request, number: 23390, created_at: days(1), updated_at: days(1), body: 'Closes #23200' };
+  const fresh = [...pulls, { ...sameIssueEvent.pull_request, created_at: days(1), updated_at: days(1) }, extra];
+  const go = (refuse) => {
+    fakeGitHub(MESHERY, { pulls: fresh });
+    const real = globalThis.fetch;
+    globalThis.fetch = (u, init = {}) => (init.method === 'POST' && refuse.test(String(u)) ? { ok: false, status: 403, text: async () => 'locked' } : real(u, init));
+    return daily({ repo: MESHERY, token: 't', threshold: LIKELY, prThreshold: PR_LIKELY, embed: { issue: cache.embed, pr: cache.embed } });
+  };
+  assert.deepEqual((await go(/issues\/23386\//)).map((r) => r.n), [23390]);
+  await assert.rejects(go(/issues\/\d+\/comments/), /403/);
 });
 
 rmSync(dir, { recursive: true, force: true });

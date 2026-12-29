@@ -21,7 +21,7 @@ inputs:
 
 outputs:
   comment:
-    description: What happened to the comment, one of posted, edited, unchanged, none, would-post or would-edit.
+    description: What happened to the comment, one of posted, edited, unchanged, none, would-post or would-edit. A daily run gives a comma list, one for each PR it checked.
     value: ${{ steps.check.outputs.comment }}
   matches:
     description: The issue or PR numbers mentioned, comma separated.
@@ -59,7 +59,7 @@ runs:
 
     - shell: bash
       working-directory: ${{ github.action_path }}
-      run: npm ci --no-audit --no-fund --loglevel=error
+      run: npm ci --include=dev --no-audit --no-fund --loglevel=error
 
     - id: check
       shell: bash

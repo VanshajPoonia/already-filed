@@ -7,6 +7,8 @@ import { Matcher } from '../src/match.js';
 import { linkedIssues, isBot, prText, prTemplate } from '../src/prs.js';
 
 export const MARKER = '<!-- issuetwin -->';
+export const LOOKBACK_DAYS = 2; // two days, so one missed daily run loses nothing
+export const MAX_DAILY = 50;
 const API = 'https://api.github.com';
 const SHOW = 3;
 
@@ -33,6 +35,9 @@ const label = (x, kind) => {
   return x.state === 'merged' ? 'merged PR' : x.state === 'open' ? 'open PR' : 'closed PR';
 };
 
+// As code, so an old title cannot ping "@someone" or put an image in the comment.
+const quoted = (title) => `\`${title.replace(/\s+/g, ' ').replace(/`/g, "'").trim()}\``;
+
 /** The comment text, or null when there is nothing worth saying. */
 export function commentBody({ kind, matches, fixes }) {
   if (!matches.length && !fixes.length) return null;
@@ -43,7 +48,7 @@ export function commentBody({ kind, matches, fixes }) {
   if (fixes.length) out.push('');
   if (matches.length) {
     out.push(kind === 'pr' ? 'This PR looks like an earlier one:' : 'This might have been filed before:', '');
-    for (const m of matches) out.push(`- #${m.n} ${m.title.replace(/\s+/g, ' ').trim()} (${m.label})`);
+    for (const m of matches) out.push(`- #${m.n} ${quoted(m.title)} (${m.label})`);
     out.push('');
   }
   out.push(kind === 'pr'
@@ -55,6 +60,24 @@ export function commentBody({ kind, matches, fixes }) {
 
 export const CLEARED = `${MARKER}\nIssueTwin no longer finds a likely earlier one for this.`;
 
+// Our comment has the marker and comes from a bot or from someone with write access (a token
+// of their own). Anybody can type the marker, so the marker alone is not enough.
+const WRITERS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+const isOurs = (c) => c.body?.startsWith(MARKER) && (c.user?.type === 'Bot' || WRITERS.includes(c.author_association));
+
+/** What an item is compared with: open, or closed in the last 30 days. Bot PRs are left out. */
+async function loadPool(kind, repo, token, log) {
+  if (kind === 'issue') return (await fetchIssues(repo, { token })).issues;
+  const { prs, linked } = await fetchPulls(repo, { token });
+  log(`Linked issues come from ${linked}.`);
+  return prs.filter((p) => !p.bot);
+}
+
+const cleaner = (kind, items) => {
+  const [template, toText] = kind === 'pr' ? [prTemplate(items), prText] : [templateLines(items), issueText];
+  return (x) => toText(x, template);
+};
+
 /**
  * @param {object} o
  * @param {string} o.repo          owner/name
@@ -64,32 +87,27 @@ export const CLEARED = `${MARKER}\nIssueTwin no longer finds a likely earlier on
  * @param {number} o.threshold     for issues
  * @param {number} o.prThreshold   for PRs
  * @param {boolean} [o.dryRun]     log the comment instead of writing it
+ * @param {object[]} [o.pool]      what to compare with, when the caller already fetched it
  */
-export async function check({ repo, event, token, embed, threshold, prThreshold, dryRun = false, log = () => {} }) {
+export async function check({ repo, event, token, embed, threshold, prThreshold, dryRun = false, log = () => {}, pool }) {
   const item = itemOf(event);
   if (item.skip) { log(`Nothing to do: ${item.skip}.`); return { action: 'none', skip: item.skip }; }
   const { kind, n } = item;
 
   // Everything filed before it that is still open, or was closed in the last 30 days.
-  let pool, fixes = [];
-  if (kind === 'issue') {
-    pool = (await fetchIssues(repo, { token })).issues;
-  } else {
-    const { prs, linked } = await fetchPulls(repo, { token });
-    log(`Linked issues come from ${linked}.`);
-    pool = prs.filter((p) => !p.bot);
-    const self = prs.find((p) => p.n === n);
-    const closes = self?.closes ?? linkedIssues(item.body, repo);
+  pool ??= await loadPool(kind, repo, token, log);
+  const fixes = [];
+  if (kind === 'pr') {
+    const closes = pool.find((p) => p.n === n)?.closes ?? linkedIssues(item.body, repo);
     for (const issue of closes) {
       const by = pool.filter((p) => p.n < n && (p.state === 'open' || p.state === 'merged') && p.closes.includes(issue));
       if (by.length) fixes.push({ issue, by: by[0].n, state: by[0].state });
     }
   }
   const earlier = pool.filter((x) => x.n < n);
-  const others = [...pool.filter((x) => x.n !== n), item];
-  const [template, toText] = kind === 'pr' ? [prTemplate(others), prText] : [templateLines(others), issueText];
-  const texts = earlier.map((x) => toText(x, template));
-  const query = toText(item, template);
+  const text = cleaner(kind, [...pool.filter((x) => x.n !== n), item]);
+  const texts = earlier.map(text);
+  const query = text(item);
   log(`Comparing #${n} with ${earlier.length} earlier ${kind === 'pr' ? 'PRs' : 'issues'}.`);
 
   let matches = [];
@@ -111,7 +129,7 @@ export async function check({ repo, event, token, embed, threshold, prThreshold,
   let mine = null;
   for (let path = `/repos/${repo}/issues/${n}/comments?per_page=100`; path && !mine;) {
     const { data, next } = await api('GET', path);
-    mine = data.find((c) => c.body?.startsWith(MARKER)) ?? null;
+    mine = data.find(isOurs) ?? null;
     path = next;
   }
   const want = body ?? (mine ? CLEARED : null);
@@ -127,4 +145,38 @@ export async function check({ repo, event, token, embed, threshold, prThreshold,
   const { data } = await api('POST', `/repos/${repo}/issues/${n}/comments`, { body: want });
   log(`Posted comment ${data.id}.`);
   return { ...result, action: 'posted', id: data.id };
+}
+
+/**
+ * The scheduled run. Embeds every issue and PR, because only a scheduled or manual run may
+ * save the cache, then checks the PRs opened in the last LOOKBACK_DAYS days.
+ * @param {{ issue: Function, pr: Function }} o.embed  one embedder per kind
+ * @param {() => void} [o.save]   writes the vectors to disk, called before any comment
+ */
+export async function daily({ repo, token, embed, save = () => {}, log = () => {}, ...rest }) {
+  const pools = {};
+  for (const kind of ['issue', 'pr']) {
+    const pool = pools[kind] = await loadPool(kind, repo, token, log);
+    if (pool.length) await embed[kind]([...pool.map(cleaner(kind, pool)), ...pool.map((x) => x.title.trim())]);
+    log(`Read ${pool.length} ${kind === 'pr' ? 'PRs' : 'issues'}.`);
+  }
+  save();
+
+  const since = Date.now() - LOOKBACK_DAYS * 864e5;
+  const fresh = pools.pr.filter((p) => p.state === 'open' && +new Date(p.created) >= since);
+  if (fresh.length > MAX_DAILY) log(`${fresh.length} new PRs. Checking the newest ${MAX_DAILY}.`);
+  const results = [];
+  let failed = null;
+  for (const p of fresh.slice(-MAX_DAILY)) {
+    const event = { pull_request: { number: p.n, title: p.title, body: p.body, state: 'open' } };
+    try {
+      results.push(await check({ repo, token, event, embed: embed.pr, pool: pools.pr, log, ...rest }));
+    } catch (err) {
+      failed = err;
+      log(`::warning::PR #${p.n} was not checked: ${err.message}`);
+    }
+  }
+  // One bad PR must not fail the job, because a failed job saves no cache. All of them is a real fault.
+  if (failed && !results.length) throw failed;
+  return results;
 }

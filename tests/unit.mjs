@@ -187,7 +187,9 @@ t('Action: one quiet comment, or none', () => {
   assert.ok(c.startsWith(MARKER));
   assert.ok(c.includes('#3 is already being fixed in PR #5.'));
   assert.ok(c.includes('#4 was already fixed in PR #6, which is merged.'));
-  assert.ok(c.includes('- #8 Fix login (open PR)'));
+  assert.ok(c.includes('- #8 `Fix login` (open PR)'));
+  const odd = commentBody({ kind: 'issue', matches: [{ n: 9, title: 'Bump `@types/node` ![x](https://img/a.png)', label: 'open' }], fixes: [] });
+  assert.ok(odd.includes("- #9 `Bump '@types/node' ![x](https://img/a.png)` (open)"));
   assert.ok(!/close[sd]? #|fix(es)? #/i.test(c)); // never a keyword that would make GitHub link or close anything
 });
 
