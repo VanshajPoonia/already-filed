@@ -44,6 +44,7 @@ a { color: var(--link); }
 .small { font-size: 13.5px; color: var(--muted); }
 
 .kicker { margin: 0; font: 700 12px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent); }
+.brand { display: flex; align-items: center; gap: 10px; }
 h1 { margin: 12px 0; font: 600 clamp(27px, 5.6vw, 40px)/1.12 var(--serif); letter-spacing: -.015em; }
 h2 { margin: 8px 0 6px; font: 600 24px/1.2 var(--serif); }
 .lede { margin: 0; color: var(--muted); font-size: 17px; }

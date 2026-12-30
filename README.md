@@ -1,3 +1,5 @@
+<img src="assets/icon-192.png" alt="IssueTwin logo, two cherries on one stem" width="96">
+
 # IssueTwin 🦥
 
 **Duplicate GitHub Issue and PR Finder.** Formerly called Already Filed.

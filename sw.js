@@ -1,9 +1,9 @@
 // Caches the app shell so it opens instantly and the model's runtime is not re-fetched.
 // (Issues come fresh from GitHub each time; the model files are cached by transformers.js.)
-const SHELL = 'af-shell-v2';
+const SHELL = 'af-shell-v3';
 const RUNTIME = 'af-runtime-v1';
 const FILES = [
-  './', 'index.html', 'assets/styles.css', 'assets/icon.svg', 'manifest.webmanifest',
+  './', 'index.html', 'assets/styles.css', 'assets/icon-192.png', 'manifest.webmanifest',
   'src/app.js', 'src/bm25.js', 'src/embed.js', 'src/github.js', 'src/match.js', 'src/model.js', 'src/prs.js', 'src/sweep.js', 'src/text.js', 'src/threshold.js',
 ];
 
